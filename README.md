@@ -11,11 +11,13 @@ An interactive visualization of the Solana blockchain.
 
 [![Explore Aquarium](https://img.shields.io/badge/EXPLORE_THE_AQUARIUM-2E7CC0?style=for-the-badge&logo=solana&logoColor=white)](https://solana-aquarium.vercel.app)
 ![Mainnet](https://img.shields.io/badge/SOLANA-MAINNET-123A6B?style=for-the-badge&logo=solana&logoColor=7FC6E6)
+[![Docker Hub](https://img.shields.io/badge/DOCKER_HUB-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/swastik7)
 
 [Overview](#overview) •
 [Screenshots](#screenshots) •
 [Tech Stack](#tech-stack) •
-[Getting Started](#getting-started)
+[Getting Started](#getting-started) •
+[Docker](#docker-installation)
 
 </div>
 
@@ -55,6 +57,7 @@ interfaces and bold editorial typography.
 | 👛 Wallet Activity | Optional wallet connection and public address activity |
 | 🔍 Transaction Explorer | Inspect transaction details and explore them on Solscan |
 | 🎛️ Pool Controls | Playback, filters and rendering quality controls |
+| 🐳 Docker Support | Prebuilt frontend and backend images available on Docker Hub |
 
 ---
 
@@ -183,15 +186,7 @@ git clone https://github.com/swastikjha008-jpg/Solana-Aquarium.git
 cd Solana-Aquarium
 
 pnpm install --frozen-lockfile
-
-pnpm dev
 ```
-
-| Service | URL |
-| :--- | :--- |
-| Frontend | http://localhost:3000 |
-| Backend | http://localhost:4000 |
-| Health Check | http://localhost:4000/health |
 
 ### Environment Variables
 
@@ -221,10 +216,163 @@ API credentials can be obtained from:
 
 Keep all provider API keys on the backend.
 
-### Run with Docker
+### Start the Application
+
+```bash
+pnpm dev
+```
+
+| Service | URL |
+| :--- | :--- |
+| Frontend | http://localhost:3000 |
+| Backend | http://localhost:4000 |
+| Health Check | http://localhost:4000/health |
+
+---
+
+## Docker Installation
+
+<div align="center">
+
+<img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/docker/docker-original.svg" width="110" alt="Docker Logo"/>
+
+### Pull. Run. Dive in.
+
+**Solana Aquarium is available on Docker Hub.**
+
+Run the entire application using prebuilt containers,
+without installing Node.js, pnpm or building from source.
+
+[![Frontend Image](https://img.shields.io/badge/Docker_Hub-Frontend-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/swastik7/solana-aquarium-web)
+[![Backend Image](https://img.shields.io/badge/Docker_Hub-Backend-123A6B?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/swastik7/solana-aquarium-api)
+
+![Frontend Pulls](https://img.shields.io/docker/pulls/swastik7/solana-aquarium-web?style=flat-square&logo=docker&label=Frontend%20Pulls&color=2496ED)
+![Backend Pulls](https://img.shields.io/docker/pulls/swastik7/solana-aquarium-api?style=flat-square&logo=docker&label=Backend%20Pulls&color=123A6B)
+
+</div>
+
+### Docker Images
+
+| Image | Port | Description |
+| :--- | :---: | :--- |
+| [solana-aquarium-web](https://hub.docker.com/r/swastik7/solana-aquarium-web) | `3000` | Next.js frontend and WebGL2 aquarium |
+| [solana-aquarium-api](https://hub.docker.com/r/swastik7/solana-aquarium-api) | `4000` | Express API, Solana RPC and WebSocket server |
+
+### 01 — Prerequisites
+
+Install [Docker](https://docs.docker.com/get-docker/) and
+ensure the Docker engine is running.
+
+```bash
+docker --version
+```
+
+### 02 — Pull the Images
+
+```bash
+docker pull swastik7/solana-aquarium-api:latest
+docker pull swastik7/solana-aquarium-web:latest
+```
+
+### 03 — Configure the Environment
+
+Create a `.env` file in your working directory:
+
+```env
+HELIUS_API_KEY=
+JUPITER_API_KEY=
+SOLANA_CLUSTER=mainnet-beta
+DATA_MODE=live
+FRONTEND_URL=http://localhost:3000
+```
+
+Helius and Jupiter API keys are optional,
+but recommended for reliable live blockchain data.
+
+### 04 — Start the Backend
+
+```bash
+docker run -d --name aquarium-api --restart unless-stopped -p 4000:4000 --env-file .env swastik7/solana-aquarium-api:latest
+```
+
+### 05 — Start the Frontend
+
+```bash
+docker run -d --name aquarium-web --restart unless-stopped -p 3000:3000 swastik7/solana-aquarium-web:latest
+```
+
+### 06 — Explore the Aquarium
+
+<div align="center">
+
+[![Open Aquarium](https://img.shields.io/badge/OPEN_LOCAL_AQUARIUM-2E7CC0?style=for-the-badge&logo=solana&logoColor=white)](http://localhost:3000/aquarium)
+
+</div>
+
+| Service | URL |
+| :--- | :--- |
+| 🌊 Aquarium | http://localhost:3000/aquarium |
+| ⚡ Backend | http://localhost:4000 |
+| 💙 Health Check | http://localhost:4000/health |
+| 🟢 Readiness | http://localhost:4000/ready |
+
+> [!NOTE]
+> The prebuilt installation assumes that both images
+> use the `latest` tag and that the frontend was built
+> with `http://localhost:4000` as its API and WebSocket URL.
+> Next.js public environment variables are configured
+> at build time. For custom endpoints, use the
+> Docker Compose build method below.
+
+> [!IMPORTANT]
+> Keep Helius and Jupiter API credentials on the backend.
+> Never expose private API keys through frontend
+> environment variables.
+
+### Container Management
+
+| Action | Command |
+| :--- | :--- |
+| List running containers | `docker ps` |
+| View backend logs | `docker logs -f aquarium-api` |
+| View frontend logs | `docker logs -f aquarium-web` |
+| Stop services | `docker stop aquarium-web aquarium-api` |
+| Start services | `docker start aquarium-api aquarium-web` |
+| Restart services | `docker restart aquarium-api aquarium-web` |
+| Remove containers | `docker rm -f aquarium-web aquarium-api` |
+
+---
+
+### Alternative — Docker Compose
+
+Build and orchestrate both services directly from
+the source repository.
+
+```bash
+git clone https://github.com/swastikjha008-jpg/Solana-Aquarium.git
+
+cd Solana-Aquarium
+```
+
+Copy `.env.example` to `.env` and configure
+your environment variables.
+
+Build and start both services:
 
 ```bash
 docker compose up --build -d
+```
+
+Check container status:
+
+```bash
+docker compose ps
+```
+
+View live logs:
+
+```bash
+docker compose logs -f
 ```
 
 Stop the application:
@@ -232,6 +380,14 @@ Stop the application:
 ```bash
 docker compose down
 ```
+
+<div align="center">
+
+**No external database. No complicated infrastructure.**
+
+Just Docker, Solana and an aquarium full of transactions.
+
+</div>
 
 ---
 
@@ -264,18 +420,32 @@ pnpm test
 pnpm build
 ```
 
+---
+
 ## Deployment
 
 <div align="center">
 
 [![Frontend](https://img.shields.io/badge/Frontend-Vercel-123A6B?style=for-the-badge&logo=vercel)](https://solana-aquarium.vercel.app)
 [![Backend](https://img.shields.io/badge/Backend-Render-2E7CC0?style=for-the-badge&logo=render)](https://solana-aquarium.onrender.com/health)
+[![Containers](https://img.shields.io/badge/Containers-Docker_Hub-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/swastik7)
 
 </div>
+
+| Infrastructure | Platform | Responsibility |
+| :--- | :--- | :--- |
+| Frontend | Vercel | Next.js application hosting |
+| Backend | Render | Persistent API and WebSocket service |
+| Container Registry | Docker Hub | Distribution of prebuilt images |
+| Blockchain Data | Helius / Solana RPC | Sampled mainnet activity |
+| Token Data | Jupiter | Token metadata and pricing |
 
 The frontend is designed for Vercel, while the
 Dockerized backend runs as a persistent Node.js
 service on Render.
+
+Both services are also distributed as standalone
+Docker images for local deployment and self-hosting.
 
 No external database is required.
 
@@ -307,6 +477,7 @@ Built with curiosity, creativity and Solana.
 **Created by [Swastik Jha](https://github.com/swastikjha008-jpg)**
 
 [![GitHub](https://img.shields.io/badge/GitHub-123A6B?style=for-the-badge&logo=github&logoColor=white)](https://github.com/swastikjha008-jpg)
+[![Docker Hub](https://img.shields.io/badge/Docker_Hub-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/swastik7)
 [![Explore Aquarium](https://img.shields.io/badge/Dive_Into_The_Pool-2E7CC0?style=for-the-badge&logo=solana&logoColor=white)](https://solana-aquarium.vercel.app)
 
 **If you enjoyed exploring this project, consider leaving a ⭐**
