@@ -46,16 +46,19 @@ export const TOKEN_INK: Record<string, string> = {
   OTHER: "#FFFFFF",
 };
 
-export function formatAmount(amount: number, token: TokenSymbol): string {
-  const sym = token === "OTHER" ? "TKN" : token;
-  const digits = amount >= 1000 ? 0 : amount >= 1 ? 2 : 4;
-  const n = new Intl.NumberFormat("en", { notation: amount >= 1e6 ? "compact" : "standard", maximumFractionDigits: digits }).format(amount);
-  return `${n} ${sym}`;
+const exactIntegerFormatter = new Intl.NumberFormat("en");
+
+export function formatAmount(amount: string, token: string | null): string {
+  const [integer, fraction] = amount.split(".");
+  const whole = exactIntegerFormatter.format(BigInt(integer));
+  return whole + (fraction ? "." + fraction : "") + (token ? " " + token : "");
 }
 
 export function transactionAmount(tx: TransactionEvent) {
-  if (tx.exactAmount === null) return "Amount unavailable";
-  return formatAmount(tx.amount, tx.token);
+  if (tx.status === "failed") return "No transfer";
+  if (tx.exactAmount !== null) return formatAmount(tx.exactAmount, tx.tokenSymbol);
+  const count = tx.movements?.length ?? 0;
+  return count ? `${count} ${count === 1 ? "movement" : "movements"}` : "Amount unavailable";
 }
 
 export function solscanTx(sig: string) {

@@ -10,7 +10,13 @@ export const JUPITER = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
   USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const VOTE = 'Vote111111111111111111111111111111111111111';
 const BUBBLEGUM = 'BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY';
-const STABLE = new Set([USDC, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
+const USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+const STABLE = new Set([USDC, USDT]);
+const TRANSFER_PROGRAMS = new Set([
+  SYSTEM, TOKEN, TOKEN22, 'ComputeBudget111111111111111111111111111111',
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+]);
+const tokenProgram = (id: string) => id === TOKEN || id === TOKEN22;
 const routes = new Set(
   [
     'route',
@@ -19,6 +25,10 @@ const routes = new Set(
     'shared_accounts_route_with_token_ledger',
     'exact_out_route',
     'shared_accounts_exact_out_route',
+    'route_v2',
+    'exact_out_route_v2',
+    'shared_accounts_route_v2',
+    'shared_accounts_exact_out_route_v2',
   ].map((name) =>
     createHash('sha256')
       .update('global:' + name)
@@ -56,6 +66,11 @@ export const wireTx = z.object({
     .nullable(),
 });
 type Wire = z.infer<typeof wireTx>;
+const initializedAccount = z.object({
+  type: z.enum(['initializeAccount', 'initializeAccount2', 'initializeAccount3']),
+  info: z.object({ account: address, mint: address, owner: address }),
+});
+const syncNative = z.object({ type: z.literal('syncNative'), info: z.object({ account: address }) });
 export function exactAmount(raw: string, d: number) {
   const digits = BigInt(raw)
     .toString()
@@ -91,11 +106,15 @@ export function decode(
 ): Transaction | null {
   const meta = tx.meta;
   if (!meta) return null;
-  const instructions = [
-    ...tx.transaction.message.instructions,
-    ...(meta.innerInstructions ?? []).flatMap((g) => g.instructions),
-  ];
-  if (instructions.some((i) => i.programId === VOTE)) return null;
+  const outer = tx.transaction.message.instructions;
+  const innerByIndex = new Map((meta.innerInstructions ?? []).map(group => [group.index, group.instructions]));
+  const instructions = outer.flatMap((instruction, index) => [
+    { instruction, programInvocation: false },
+    ...(innerByIndex.get(index) ?? []).map(instruction => ({
+      instruction, programInvocation: !TRANSFER_PROGRAMS.has(outer[index]!.programId),
+    })),
+  ]);
+  if (instructions.some(({ instruction }) => instruction.programId === VOTE)) return null;
   const sig = tx.transaction.signatures[0]!,
     failed = meta.err !== null;
   const out: Transaction = {
@@ -119,37 +138,62 @@ export function decode(
     movements: [],
   };
   if (failed) return out;
-  const owners = new Map<string, z.infer<typeof balance>>();
-  for (const b of [...(meta.preTokenBalances ?? []), ...(meta.postTokenBalances ?? [])]) {
-    const account = tx.transaction.message.accountKeys[b.accountIndex];
-    if (account) owners.set(account.pubkey, b);
+  const tokenDecimals = new Map<string, number>([[SOL, 9]]);
+  const accountsByAddress = (balances: z.infer<typeof balance>[] | null | undefined) => {
+    const accounts = new Map<string, { mint: string; owner?: string }>();
+    for (const row of balances ?? []) {
+      tokenDecimals.set(row.mint, row.uiTokenAmount.decimals);
+      const account = tx.transaction.message.accountKeys[row.accountIndex];
+      if (account) accounts.set(account.pubkey, row);
+    }
+    return accounts;
+  };
+  const pre = accountsByAddress(meta.preTokenBalances);
+  const post = accountsByAddress(meta.postTokenBalances);
+  const initialized = new Map<string, { mint: string; owner: string }>();
+  const lastSyncByAccount = new Map<string, number>();
+  for (const [index, { instruction }] of instructions.entries()) {
+    if (!tokenProgram(instruction.programId)) continue;
+    const init = initializedAccount.safeParse(instruction.parsed);
+    if (init.success) initialized.set(init.data.info.account, init.data.info);
+    const sync = syncNative.safeParse(instruction.parsed);
+    if (sync.success) lastSyncByAccount.set(sync.data.info.account, index);
+    const transfer = parsedTransfer.safeParse(instruction.parsed);
+    if (transfer.success && transfer.data.info.mint && transfer.data.info.tokenAmount)
+      tokenDecimals.set(transfer.data.info.mint, transfer.data.info.tokenAmount.decimals);
   }
-  let swap = false,
-    nft = false;
-  for (const i of instructions) {
+
+  let swap = false, nft = false, hasProgramMovement = false;
+  for (const [index, { instruction: i, programInvocation }] of instructions.entries()) {
     if (i.programId === JUPITER && routes.has(discriminator(i.data))) swap = true;
     if (i.programId === BUBBLEGUM && discriminator(i.data) === 'a334c8e78c0345ba') nft = true;
     const native = i.programId === SYSTEM;
-    if (!native && i.programId !== TOKEN && i.programId !== TOKEN22) continue;
+    if (!native && !tokenProgram(i.programId)) continue;
     const parsed = parsedTransfer.safeParse(i.parsed);
     if (!parsed.success) continue;
     const { info, type } = parsed.data;
     if (native && type !== 'transfer' && type !== 'transferWithSeed') continue;
-    const from = owners.get(info.source),
-      to = owners.get(info.destination);
-    const mint = native ? SOL : (info.mint ?? from?.mint ?? to?.mint);
+    if (info.source === info.destination) continue;
+    const sources = [pre.get(info.source), initialized.get(info.source), post.get(info.source)];
+    const destinations = [post.get(info.destination), initialized.get(info.destination), pre.get(info.destination)];
+    const sourceAccount = sources.find(account => account && (!info.mint || account.mint === info.mint));
+    const destinationAccount = destinations.find(account => account && (!info.mint || account.mint === info.mint));
+    // Funding one's own wrapped SOL account ahead of syncNative is a conversion.
+    if (native && destinationAccount?.mint === SOL && destinationAccount.owner === info.source &&
+        (lastSyncByAccount.get(info.destination) ?? -1) > index) continue;
+    if (!native && sourceAccount && destinationAccount && sourceAccount.mint !== destinationAccount.mint) continue;
+    const mint = native ? SOL : (info.mint ?? sourceAccount?.mint ?? destinationAccount?.mint);
     const raw = native ? info.lamports : (info.tokenAmount?.amount ?? info.amount);
-    const d = native
-      ? 9
-      : (info.tokenAmount?.decimals ?? from?.uiTokenAmount.decimals ?? to?.uiTokenAmount.decimals);
-    if (!mint || raw === undefined || d === undefined) continue;
+    if (!mint || raw === undefined || BigInt(raw) === 0n) continue;
+    const d = native ? 9 : (info.tokenAmount?.decimals ?? tokenDecimals.get(mint));
+    if (d === undefined) continue;
     const q = quote(mint),
       amount = exactAmount(raw, d),
       usd = q.price === null ? null : Number(amount) * q.price;
     const m: Movement = {
       asset: native ? 'native' : 'spl',
       tokenMint: mint,
-      tokenSymbol: native ? 'SOL' : mint === USDC ? 'USDC' : q.symbol,
+      tokenSymbol: mint === SOL ? 'SOL' : mint === USDC ? 'USDC' : mint === USDT ? 'USDT' : q.symbol,
       icon: q.icon,
       rawAmount: raw,
       decimals: d,
@@ -157,10 +201,11 @@ export function decode(
       usdValue: usd !== null && Number.isFinite(usd) ? usd : null,
       sourceAccount: info.source,
       destinationAccount: info.destination,
-      sender: native ? info.source : (from?.owner ?? null),
-      receiver: native ? info.destination : (to?.owner ?? null),
+      sender: native ? info.source : (sourceAccount?.owner ?? null),
+      receiver: native ? info.destination : (destinationAccount?.owner ?? null),
     };
     out.movements.push(m);
+    hasProgramMovement ||= programInvocation;
   }
   if (swap) {
     out.type = 'TOKEN_SWAP';
@@ -170,33 +215,16 @@ export function decode(
     out.type = 'NFT_ACTIVITY';
     return out;
   }
-  // Unknown programs can perform swaps, liquidations or fee transfers through CPI.
-  // Keep their legs inspectable but exclude them from plain-transfer totals.
-  if (
-    meta.innerInstructions?.some((g) =>
-      g.instructions.some(
-        (i) => i.programId === SYSTEM || i.programId === TOKEN || i.programId === TOKEN22,
-      ),
-    ) &&
-    tx.transaction.message.instructions.some(
-      (i) =>
-        ![
-          SYSTEM,
-          TOKEN,
-          TOKEN22,
-          'ComputeBudget111111111111111111111111111111',
-          'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-        ].includes(i.programId),
-    )
-  )
-    return out;
   const first = out.movements[0];
   if (!first) return out;
-  out.type = out.movements.every((m) => m.asset === 'native')
-    ? 'SOL_TRANSFER'
-    : out.movements.every((m) => STABLE.has(m.tokenMint))
-      ? 'STABLECOIN_TRANSFER'
-      : 'TOKEN_TRANSFER';
+  // Unknown CPI legs are inspectable, but still excluded from plain-transfer analytics.
+  if (!hasProgramMovement) {
+    out.type = out.movements.every((m) => m.asset === 'native')
+      ? 'SOL_TRANSFER'
+      : out.movements.every((m) => STABLE.has(m.tokenMint))
+        ? 'STABLECOIN_TRANSFER'
+        : 'TOKEN_TRANSFER';
+  }
   if (out.movements.length === 1) {
     const { tokenMint, tokenSymbol, rawAmount, decimals, amount, usdValue, sender, receiver } = first;
     Object.assign(out, {
@@ -210,6 +238,6 @@ export function decode(
       receiver,
     });
   }
-  out.isWhale = out.movements.some((m) => m.usdValue !== null && m.usdValue >= whaleThreshold);
+  out.isWhale = !hasProgramMovement && out.movements.some((m) => m.usdValue !== null && m.usdValue >= whaleThreshold);
   return out;
 }

@@ -14,12 +14,13 @@ const Row = memo(function Row({ tx, now, selected, mine }: { tx: TransactionEven
   const select = useAquariumStore((s) => s.select);
   const key = tx.token === "OTHER" ? "Others" : tx.token;
   const bg = TOKEN_COLOR[key] ?? "#7FC6E6";
+  const amount = transactionAmount(tx);
   return (
     <motion.li layout="position" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
       <button
         type="button"
         onClick={() => select(tx)}
-        aria-label={`${TYPE_LABEL[tx.type]} ${transactionAmount(tx)}, inspect details`}
+        aria-label={`${TYPE_LABEL[tx.type]} ${amount}, inspect details`}
         className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border px-3 py-2 text-left transition hover:border-ocean-blue/60 hover:bg-white/80 focus-visible:ring-2 focus-visible:ring-ocean-blue ${
           selected ? "border-ocean-blue bg-white" : mine ? "border-ok/70 bg-ok/10" : "border-transparent bg-white/35"
         }`}
@@ -38,7 +39,7 @@ const Row = memo(function Row({ tx, now, selected, mine }: { tx: TransactionEven
           <span className="num block truncate text-[11px] text-slate">{truncate(tx.signature, 5, 4)}</span>
         </span>
         <span className="shrink-0 text-right">
-          <span className="num block max-w-[110px] truncate text-xs font-bold text-ocean-deep">{transactionAmount(tx)}</span>
+          <span title={amount} className="num block max-w-[110px] truncate text-xs font-bold text-ocean-deep">{amount}</span>
           <span className={`block text-[11px] ${tx.status === "failed" ? "font-semibold text-bad" : "text-slate"}`}>
             {tx.status === "failed" ? "failed" : tx.timestamp === null ? "Time unavailable" : relativeTime(tx.timestamp, now)}
           </span>

@@ -5,7 +5,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useAquariumStore } from "@/store/aquarium-store";
-import { TYPE_DOT, TYPE_LABEL, transactionAmount, solscanAccount, solscanTx } from "@/lib/labels";
+import { TYPE_DOT, TYPE_LABEL, formatAmount, transactionAmount, solscanAccount, solscanTx } from "@/lib/labels";
 import { toyFor } from "./pool-toy-engine";
 import { TOY_LABEL } from "./toy-svg";
 import { ToyIcon } from "./toys";
@@ -64,7 +64,7 @@ export function TxDrawer() {
                 </p>
                 <DialogTitle className="num mt-1 break-words text-2xl font-bold text-ocean-deep">{transactionAmount(tx)}</DialogTitle>
                 <DialogDescription className="mt-0.5 text-sm text-slate">
-                  {tx.usdValue !== undefined ? `≈ ${formatUsd(tx.usdValue)}` : "USD value unavailable"}
+                  {tx.status === "failed" ? "The transaction failed and no transfers completed." : tx.usdValue !== undefined ? `≈ ${formatUsd(tx.usdValue)}` : "USD value unavailable"}
                 </DialogDescription>
               </div>
             </div>
@@ -79,7 +79,7 @@ export function TxDrawer() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="glass-tile rounded-2xl p-3">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate">Token</p>
-                <p className="num mt-1 text-sm">{tx.token === "OTHER" ? "Other token" : tx.token}</p>
+                <p className="num mt-1 text-sm">{tx.tokenSymbol ?? (tx.movements?.length ? "See decoded transfers" : "Unavailable")}</p>
               </div>
               <div className="glass-tile rounded-2xl p-3">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate">Status</p>
@@ -100,7 +100,7 @@ export function TxDrawer() {
                 <p className="font-bold text-slate">Decoded transfers</p>
                 <ul className="mt-2 max-h-36 space-y-2 overflow-auto">
                   {tx.movements.map((movement, index) => (
-                    <li key={index} className="break-all"><strong>{movement.amount} {movement.tokenSymbol ?? movement.tokenMint}</strong><br />{movement.sender ?? movement.sourceAccount} → {movement.receiver ?? movement.destinationAccount}</li>
+                    <li key={index} className="break-all"><strong>{formatAmount(movement.amount, movement.tokenSymbol ?? movement.tokenMint)}</strong><br />{movement.sender ?? movement.sourceAccount} → {movement.receiver ?? movement.destinationAccount}</li>
                   ))}
                 </ul>
               </div>

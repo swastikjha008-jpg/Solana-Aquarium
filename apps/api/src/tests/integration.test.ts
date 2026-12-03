@@ -77,13 +77,14 @@ it('honors Retry-After without another request and aborts stalled providers', as
   }
 });
 it('recovers the slot subscription, retries a null transaction and delivers one decoded fish through the public client', async () => {
+  const requestedVersions: number[] = [];
   let lookups = 0,
     subscriptions = 0,
     slot = 123;
   const server = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    const { id, method } = JSON.parse(body);
+    const { id, method, params } = JSON.parse(body);
     const result: Record<string, unknown> = {
       getHealth: 'ok',
       getSlot: slot,
@@ -104,6 +105,7 @@ it('recovers the slot subscription, retries a null transaction and delivers one 
       ],
     };
     if (method === 'getTransaction') {
+      requestedVersions.push(params[1].maxSupportedTransactionVersion);
       lookups++;
       result[method] =
         lookups === 1
@@ -160,6 +162,7 @@ it('recovers the slot subscription, retries a null transaction and delivers one 
     expect(transaction.parse(batch[0]).amount).toBe('1');
     expect(subscriptions).toBe(2);
     expect(lookups).toBe(2);
+    expect(requestedVersions).toEqual([1, 1]);
     expect((await client.transactions({ type: 'SOL_TRANSFER' })).items[0]?.signature).toBe(sig);
     expect((await client.detail(sig)).signature).toBe(sig);
     expect((await client.wallet(SYSTEM)).balanceSol).toBe('1');
