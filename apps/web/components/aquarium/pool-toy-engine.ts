@@ -28,9 +28,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  */
 export function toyFor(tx: TransactionEvent): ToySpec {
   if (tx.type === "failed") return { kind: "bubbles", size: 26 };
-  const nativeSol = tx.token === "SOL" && (tx.type === "sol_transfer" || tx.type === "large_transfer");
+  if (tx.exactAmount === null) return { kind: "float", size: 36 };
+  const nativeSol = tx.movements?.length === 1 && tx.movements[0].asset === "native";
   if (nativeSol) {
-    const a = Math.max(tx.amount, 0.0001);
+    const a = Math.max(Number(tx.exactAmount), 0.0001);
     const l = Math.log10(a);
     if (a < SOL_THRESHOLDS.duck) return { kind: "ball", size: lerp(18, 26, clamp01((l + 2) / 2)) };
     if (a < SOL_THRESHOLDS.ring) return { kind: "duck", size: lerp(26, 38, clamp01(l)) };

@@ -15,21 +15,25 @@ const kinds: Record<Transaction["type"], TxType> = {
 };
 
 export function toEvent(tx: Transaction): TransactionEvent {
+  const failed = tx.status === "failed";
+  // Older API versions leave the summary blank for verified single-leg CPI activity.
+  const single = !failed && tx.type === "OTHER" && tx.movements.length === 1 ? tx.movements[0] : undefined;
+  const tokenSymbol = failed ? null : tx.tokenSymbol ?? single?.tokenSymbol ?? null;
   return {
     id: tx.signature,
     signature: tx.signature,
-    type: tx.isWhale ? "large_transfer" : kinds[tx.type],
-    token: symbol(tx.tokenSymbol),
-    amount: tx.amount === null ? 0 : Number(tx.amount),
-    exactAmount: tx.amount,
-    usdValue: tx.usdValue ?? undefined,
-    sender: tx.sender ?? "",
-    receiver: tx.receiver ?? "",
+    type: failed ? "failed" : tx.isWhale ? "large_transfer" : kinds[tx.type],
+    token: symbol(tokenSymbol),
+    tokenSymbol,
+    exactAmount: failed ? null : tx.amount ?? single?.amount ?? null,
+    usdValue: failed ? undefined : tx.usdValue ?? single?.usdValue ?? undefined,
+    sender: failed ? "" : tx.sender ?? single?.sender ?? "",
+    receiver: failed ? "" : tx.receiver ?? single?.receiver ?? "",
     timestamp: tx.timestamp === null ? null : tx.timestamp * 1000,
     status: tx.status === "failed" ? "failed" : tx.confirmationStatus === "finalized" ? "finalized" : "confirmed",
     slot: tx.slot,
     simulated: false,
-    movements: tx.movements,
+    movements: failed ? [] : tx.movements,
   };
 }
 

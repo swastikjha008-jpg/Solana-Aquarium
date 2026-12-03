@@ -89,8 +89,8 @@ describe('decoding', () => {
     expect(tx.movements).toHaveLength(2);
     expect(tx.amount).toBeNull();
   });
-  it('recognizes Jupiter route instruction discriminators, excludes swap legs from volume', () => {
-    const bytes = createHash('sha256').update('global:route').digest().subarray(0, 8);
+  it.each(['route', 'route_v2'])('recognizes Jupiter %s and excludes swap legs from volume', (route) => {
+    const bytes = createHash('sha256').update('global:' + route).digest().subarray(0, 8);
     const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
     let n = BigInt('0x' + bytes.toString('hex')),
       data = '';
@@ -120,6 +120,37 @@ describe('decoding', () => {
     expect(
       get([{ programId: USDC }], { innerInstructions: [{ index: 0, instructions: [native] }] }).type,
     ).toBe('OTHER');
+  });
+  it('retains one verified CPI amount without adding it to plain-transfer volume', () => {
+    const tx = get([{ programId: USDC }], {
+      innerInstructions: [{ index: 0, instructions: [{ ...native, parsed: {
+        ...native.parsed, info: { ...native.parsed.info, lamports: 1 },
+      } }] }],
+    });
+    expect(tx).toMatchObject({ type: 'OTHER', amount: '0.000000001', feeLamports: 5000 });
+    const history = new History();
+    history.add(tx);
+    expect(history.summarize('1H').volume.solVolume).toBe('0');
+  });
+  it('does not infer a transfer from fees, zero instructions, or self-transfers', () => {
+    const zero = { ...native, parsed: { ...native.parsed, info: { ...native.parsed.info, lamports: 0 } } };
+    const self = { ...native, parsed: { ...native.parsed, info: { ...native.parsed.info, destination: SYSTEM } } };
+    expect(get([zero, self])).toMatchObject({ type: 'OTHER', movements: [], feeLamports: 5000, amount: null });
+  });
+  it('resolves unchecked transfers from temporary wrapped SOL accounts without counting the wrap twice', () => {
+    const init = { programId: TOKEN, parsed: { type: 'initializeAccount3', info: { account: TOKEN, mint: SOL, owner: SYSTEM } } };
+    const sync = { programId: TOKEN, parsed: { type: 'syncNative', info: { account: TOKEN } } };
+    const unchecked = { programId: TOKEN, parsed: { type: 'transfer', info: { source: TOKEN, destination: TOKEN22, amount: '1000000000' } } };
+    const tx = get([init, native, sync, unchecked]);
+    expect(tx.movements).toHaveLength(1);
+    expect(tx).toMatchObject({ type: 'TOKEN_TRANSFER', amount: '1', tokenSymbol: 'SOL',
+      movements: [{ asset: 'spl', sender: SYSTEM, rawAmount: '1000000000' }] });
+  });
+  it('uses the gross Token-2022 instruction amount and keeps the token fee out of the movement list', () => {
+    const withFee = { ...checked, parsed: { ...checked.parsed, type: 'transferCheckedWithFee',
+      info: { ...checked.parsed.info, tokenAmount: { amount: '1000001', decimals: 6 }, feeAmount: { amount: '10000', decimals: 6 } } } };
+    expect(get([withFee])).toMatchObject({ amount: '1.000001', movements: [{ rawAmount: '1000001' }] });
+    expect(get([withFee]).movements).toHaveLength(1);
   });
   it('keeps USD unknown when prices are missing', () => {
     expect(decode(make([native]), () => ({ price: null, icon: null, symbol: null }), 1)).toMatchObject({

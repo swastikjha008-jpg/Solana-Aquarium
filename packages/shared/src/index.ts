@@ -26,6 +26,7 @@ export const transactionType = z.enum([
   'FAILED_TRANSACTION',
   'OTHER',
 ]);
+const decimalAmount = z.string().regex(/^\d+(?:\.\d+)?$/);
 export const movement = z.object({
   asset: z.enum(['native', 'spl']),
   tokenMint: address,
@@ -33,7 +34,7 @@ export const movement = z.object({
   icon: z.string().nullable(),
   rawAmount: z.string().regex(/^\d+$/),
   decimals: z.int().min(0).max(255),
-  amount: z.string(),
+  amount: decimalAmount,
   usdValue: z.number().nonnegative().nullable(),
   sender: address.nullable(),
   receiver: address.nullable(),
@@ -51,7 +52,7 @@ export const transaction = z.object({
   tokenSymbol: z.string().nullable(),
   rawAmount: z.string().nullable(),
   decimals: z.int().nullable(),
-  amount: z.string().nullable(),
+  amount: decimalAmount.nullable(),
   usdValue: z.number().nonnegative().nullable(),
   sender: address.nullable(),
   receiver: address.nullable(),

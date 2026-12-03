@@ -12,13 +12,13 @@ export interface TransactionEvent {
   signature: string;
   type: TxType;
   token: TokenSymbol;
-  amount: number;
+  tokenSymbol: string | null;
+  exactAmount: string | null;
   /** Normalized USD value; undefined when unknown. Never compare raw amounts across tokens. */
   usdValue?: number;
   sender: string;
   receiver: string;
   timestamp: number | null;
-  exactAmount?: string | null;
   movements?: Movement[];
   status: TxStatus;
   slot: number;
