@@ -1,0 +1,117 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ocean-deep: #123a6b;
+  --ocean-blue: #2e7cc0;
+  --water-blue: #7fc6e6;
+  --water-light: #eaf7fb;
+  --frost: #f5fbff;
+  --ink: #102a43;
+  --slate: #45647d;
+  --aqua: #5ed9e6;
+  --success: #168a72;
+  --error: #d9534f;
+  --toy-yellow: #f8d34f;
+  --toy-coral: #f59b7c;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+body {
+  background: var(--water-light);
+  color: var(--ink);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--ocean-blue);
+  color: #fff;
+}
+
+@layer components {
+  /* Display type: oversized, condensed, uppercase, with a layered offset shadow (no gradient fills). */
+  .display {
+    font-family: var(--font-anton), Impact, sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 0.92;
+    color: var(--ocean-deep);
+  }
+  .display-shadow {
+    text-shadow: 3px 3px 0 #fff, 6px 6px 0 rgba(46, 124, 192, 0.45);
+  }
+  .display-shadow-light {
+    text-shadow: 3px 3px 0 rgba(18, 58, 107, 0.9), 6px 6px 0 rgba(46, 124, 192, 0.6);
+  }
+  .num {
+    font-family: var(--font-jetbrains), ui-monospace, monospace;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Liquid-glass surface (stand-in for the supplied liquid-glass-dashboard-v2 look):
+     frosted fill, reflective layered border, inner highlight, soft blue shadow. */
+  .glass {
+    position: relative;
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.78) 0%, rgba(245, 251, 255, 0.52) 55%, rgba(234, 247, 251, 0.62) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 rgba(46, 124, 192, 0.12),
+      0 1px 2px rgba(18, 58, 107, 0.08),
+      0 18px 40px -20px rgba(18, 58, 107, 0.38);
+    backdrop-filter: blur(8px) saturate(1.15);
+    -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  }
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 28%);
+    mix-blend-mode: soft-light;
+  }
+  .glass-tile {
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: inset 0 1px 0 #fff, 0 6px 14px -10px rgba(18, 58, 107, 0.35);
+  }
+  /* Overlay chrome that sits on top of the animated pool: no backdrop blur on purpose. */
+  .pool-chip {
+    background: rgba(245, 251, 255, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 6px 16px -8px rgba(18, 58, 107, 0.5);
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(18, 58, 107, 0.25);
+  border-radius: 9999px;
+}

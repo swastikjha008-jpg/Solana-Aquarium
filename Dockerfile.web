@@ -1,0 +1,27 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /srv/aquarium
+RUN npm install --global pnpm@11.11.0
+ENV CI=true NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/client/package.json packages/client/package.json
+RUN pnpm --filter web... install --frozen-lockfile
+COPY . .
+ARG NEXT_PUBLIC_API_URL=http://localhost:4000
+ARG NEXT_PUBLIC_WS_URL=http://localhost:4000
+ARG NEXT_PUBLIC_GITHUB_URL=
+ARG NEXT_PUBLIC_POOL_CAST_SRC=
+RUN AQUARIUM_STANDALONE=1 pnpm build --filter=web...
+
+FROM node:24-bookworm-slim AS runtime
+WORKDIR /srv/aquarium
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
+COPY --from=build --chown=node:node /srv/aquarium/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /srv/aquarium/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=node:node /srv/aquarium/apps/web/public ./apps/web/public
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node","apps/web/server.js"]
